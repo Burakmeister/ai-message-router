@@ -1,19 +1,16 @@
 """Endpoint przyjmujący wiadomości do przekazania."""
 
-import time
 from email.message import EmailMessage
 from functools import lru_cache
 from typing import Annotated
 
 import aiosmtplib
-import httpx
-import ollama
 from fastapi import APIRouter, Body, Depends, HTTPException, status
-from langchain_core.language_models import BaseChatModel
 
-from app.agent.manual_loop import RoutingFailedError, route_with_manual_loop
+from app.agent.agent import RoutingAgent, build_agent
 from app.agent.model import build_chat_model
-from app.agent.tools import EmailSender, RoutingOutcome, make_send_email_tool
+from app.agent.routing import route_message
+from app.agent.tools import EmailSender
 from app.config import Settings, get_settings
 from app.mailer import send_via_smtp
 from app.schemas import MessageRequest, RoutingResult
@@ -35,9 +32,9 @@ EXAMPLES = {
 }
 
 
-@lru_cache
-def get_chat_model() -> BaseChatModel:
-    return build_chat_model(get_settings())
+@lru_cache  # agent powstaje raz, przy pierwszym zgłoszeniu
+def get_agent() -> RoutingAgent:
+    return build_agent(build_chat_model(get_settings()))
 
 
 def get_email_sender(settings: Annotated[Settings, Depends(get_settings)]) -> EmailSender:
@@ -50,44 +47,18 @@ def get_email_sender(settings: Annotated[Settings, Depends(get_settings)]) -> Em
 @router.post(
     "",
     summary="Przekaż wiadomość do właściwego działu",
-    responses={status.HTTP_502_BAD_GATEWAY: {"description": "Model lub serwer poczty zawiódł."}},
+    responses={status.HTTP_502_BAD_GATEWAY: {"description": "Serwer poczty nie odpowiada."}},
 )
-async def route_message(
+async def post_message(
     request: Annotated[MessageRequest, Body(openapi_examples=EXAMPLES)],
     settings: Annotated[Settings, Depends(get_settings)],
-    chat_model: Annotated[BaseChatModel, Depends(get_chat_model)],
+    agent: Annotated[RoutingAgent, Depends(get_agent)],
     send: Annotated[EmailSender, Depends(get_email_sender)],
 ) -> RoutingResult:
-    started = time.perf_counter()
-
-    outcome = RoutingOutcome()
-    tool = make_send_email_tool(
-        reply_to=request.email,
-        original_message=request.message,
-        mail_from=settings.mail_from,
-        send=send,
-        outcome=outcome,
-    )
-
     try:
-        await route_with_manual_loop(
-            model=chat_model.bind_tools([tool]),
-            tool=tool,
-            outcome=outcome,
-            message=request.message,
-        )
-    except RoutingFailedError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-    except (httpx.HTTPError, ollama.ResponseError, aiosmtplib.SMTPException, OSError) as exc:
+        return await route_message(request, agent=agent, send=send, settings=settings)
+    except (aiosmtplib.SMTPException, OSError) as exc:
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY,
-            f"Usługa zależna nie odpowiada ({type(exc).__name__}).",
+            f"Nie udało się wysłać e-maila ({type(exc).__name__}).",
         ) from exc
-
-    assert outcome.sent_to is not None  # gwarantuje to pętla: wraca tylko po wysłaniu
-    return RoutingResult(
-        routed_to=outcome.sent_to,
-        reason=outcome.summary,
-        fallback_used=False,
-        processing_ms=round((time.perf_counter() - started) * 1000),
-    )

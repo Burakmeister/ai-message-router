@@ -12,6 +12,7 @@ MAX_SUBJECT_LENGTH = 120
 
 def build_email(
     *,
+    request_id: str,
     mail_from: str,
     to: Department,
     reply_to: str,
@@ -24,6 +25,7 @@ def build_email(
     email["From"] = mail_from
     email["To"] = to.value
     email["Reply-To"] = reply_to
+    email["X-Request-ID"] = request_id  # łączy e-mail z odpowiedzią API i logiem
     # Temat pochodzi od modelu: usuwamy znaki nowej linii (nagłówek) i przycinamy długość.
     email["Subject"] = " ".join(subject.split())[:MAX_SUBJECT_LENGTH] or "Nowe zgłoszenie"
     email.set_content(
