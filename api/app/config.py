@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     smtp_timeout_s: float = 10.0
     mail_from: str = "router@example.com"
 
+    # Wypisuje do logów każdy krok agenta (wiadomości, wywołania narzędzi). Tylko lokalnie:
+    # logi zawierają wtedy treść zgłoszeń.
+    agent_debug: bool = False
+
     # Limit czasu pojedynczego sprawdzenia zależności w /health/ready (sekundy).
     health_timeout_s: float = 3.0
 
