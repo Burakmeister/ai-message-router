@@ -13,6 +13,8 @@ class Settings(BaseSettings):
 
     # Limit czasu jednej odpowiedzi modelu (sekundy). Na CPU odpowiedź trwa kilka-kilkanaście s.
     llm_timeout_s: float = 120.0
+    # Łączny limit czasu pracy agenta nad jednym zgłoszeniem. Po nim wysyłka idzie na other@.
+    agent_timeout_s: float = 60.0
 
     smtp_host: str = "mailpit"
     smtp_port: int = 1025

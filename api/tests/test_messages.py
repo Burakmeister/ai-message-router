@@ -1,11 +1,14 @@
 """Testy endpointu POST /api/v1/messages."""
 
+from email.message import EmailMessage
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.departments import Department
+from app.main import app
+from app.routes.messages import get_email_sender
 from app.schemas import MessageRequest
 from tests.conftest import Outbox
 
@@ -18,7 +21,13 @@ def test_valid_request_returns_routing_result(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"routed_to", "reason", "fallback_used", "processing_ms"}
+    assert set(body) == {
+        "request_id",
+        "routed_to",
+        "reason",
+        "fallback_used",
+        "processing_ms",
+    }
     assert body["routed_to"] in set(Department)
     assert isinstance(body["fallback_used"], bool)
     assert body["processing_ms"] >= 0
@@ -60,3 +69,14 @@ def test_message_whitespace_is_stripped() -> None:
     request = MessageRequest(email="jan.nowak@example.com", message="  tekst  ")
 
     assert request.message == "tekst"
+
+
+def test_smtp_failure_returns_502(client: TestClient) -> None:
+    async def broken_send(email: EmailMessage) -> None:
+        raise ConnectionRefusedError("SMTP nie działa")
+
+    app.dependency_overrides[get_email_sender] = lambda: broken_send
+
+    response = client.post(URL, json=VALID)
+
+    assert response.status_code == 502

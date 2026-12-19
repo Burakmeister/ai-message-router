@@ -1,10 +1,15 @@
 """Punkt wejścia aplikacji FastAPI."""
 
+import logging
+
 from fastapi import APIRouter, FastAPI
 
 from app.routes import health, messages
 
 API_PREFIX = "/api/v1"
+
+# Logi aplikacji na standardowe wyjście kontenera (docker compose logs api).
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
 
 app = FastAPI(
     title="Message Router",

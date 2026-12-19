@@ -17,6 +17,9 @@ class MessageRequest(BaseModel):
 
 
 class RoutingResult(BaseModel):
+    request_id: str = Field(
+        description="Identyfikator zgłoszenia. Ten sam jest w nagłówku X-Request-ID e-maila."
+    )
     routed_to: Department = Field(description="Adres działu, do którego przekazano wiadomość.")
     reason: str = Field(description="Krótkie uzasadnienie decyzji.")
     fallback_used: bool = Field(
