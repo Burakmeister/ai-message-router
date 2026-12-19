@@ -1,15 +1,57 @@
-"""Wspólne elementy testów."""
+"""Wspólne elementy testów: atrapy modelu i wysyłki oraz klient HTTP."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from email.message import EmailMessage
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+from langchain_core.messages import AIMessage
 
 from app.main import app
+from app.routes.messages import get_chat_model, get_email_sender
+
+
+class FakeToolModel(GenericFakeChatModel):
+    """Atrapa modelu: zwraca po kolei przygotowane odpowiedzi, bez łączenia z Ollamą."""
+
+    def bind_tools(self, tools: Sequence[Any], **kwargs: Any) -> "FakeToolModel":
+        return self
+
+
+def fake_model(*answers: AIMessage) -> FakeToolModel:
+    return FakeToolModel(messages=iter(answers))
+
+
+def tool_call(to: str, *, call_id: str = "call-1", name: str = "send_email") -> AIMessage:
+    """Odpowiedź modelu, która wywołuje narzędzie z podanym adresem."""
+    args = {"to": to, "subject": "Awaria komputera", "summary": "Komputer nie działa."}
+    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
+
+
+class Outbox:
+    """Atrapa wysyłki: zamiast SMTP zapamiętuje wiadomości."""
+
+    def __init__(self) -> None:
+        self.emails: list[EmailMessage] = []
+
+    async def send(self, email: EmailMessage) -> None:
+        self.emails.append(email)
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    """Klient HTTP, który wywołuje aplikację w pamięci (bez Dockera i sieci)."""
+def outbox() -> Outbox:
+    return Outbox()
+
+
+@pytest.fixture
+def client(outbox: Outbox) -> Iterator[TestClient]:
+    """Klient HTTP wywołujący aplikację w pamięci, z atrapami modelu i wysyłki."""
+    app.dependency_overrides[get_chat_model] = lambda: fake_model(
+        tool_call("help-desk@example.com")
+    )
+    app.dependency_overrides[get_email_sender] = lambda: outbox.send
     with TestClient(app) as test_client:
         yield test_client
+    app.dependency_overrides.clear()

@@ -11,8 +11,13 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://ollama:11434"
     ollama_model: str = "qwen2.5:3b"
 
+    # Limit czasu jednej odpowiedzi modelu (sekundy). Na CPU odpowiedź trwa kilka-kilkanaście s.
+    llm_timeout_s: float = 120.0
+
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
+    smtp_timeout_s: float = 10.0
+    mail_from: str = "router@example.com"
 
     # Limit czasu pojedynczego sprawdzenia zależności w /health/ready (sekundy).
     health_timeout_s: float = 3.0
