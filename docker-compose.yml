@@ -1,0 +1,44 @@
+name: message-router
+
+services:
+  # Serwer LLM - serwer HTTP na porcie 11434. Wagi modeli trzyma w wolumenie. 
+  ollama:
+    image: ollama/ollama:0.40.25
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"  # model zostaje w pamięci (domyślnie znika po 5 min)
+    volumes:
+      - ollama-data:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+
+  # Jednorazowo: pobiera model (jeśli go nie ma), ładuje do pamięci i kończy działanie.
+  ollama-init:
+    image: ollama/ollama:0.40.25
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "run", "qwen2.5:3b", "Odpowiedz jednym slowem: ok"]
+
+  # Przechwytuje pocztę. Panel WWW: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "8025:8025"
+
+  # Startuje dopiero, gdy model jest gotowy.
+  api:
+    build: ./api
+    depends_on:
+      ollama-init:
+        condition: service_completed_successfully
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health/ready')"]
+      interval: 10s
+
+volumes:
+  ollama-data:

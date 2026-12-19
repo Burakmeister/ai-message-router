@@ -1,0 +1,23 @@
+"""Konfiguracja aplikacji czytana ze zmiennych środowiskowych."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    ollama_base_url: str = "http://ollama:11434"
+    ollama_model: str = "qwen2.5:3b"
+
+    smtp_host: str = "mailpit"
+    smtp_port: int = 1025
+
+    # Limit czasu pojedynczego sprawdzenia zależności w /health/ready (sekundy).
+    health_timeout_s: float = 3.0
+
+
+@lru_cache # Leniwe wczytanie
+def get_settings() -> Settings:
+    return Settings()
