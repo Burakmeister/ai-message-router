@@ -34,6 +34,8 @@ services:
     depends_on:
       ollama-init:
         condition: service_completed_successfully
+    environment:
+      AGENT_DEBUG: ${AGENT_DEBUG:-false}  # true = logi pokazują każdy krok agenta
     ports:
       - "8000:8000"
     healthcheck:
