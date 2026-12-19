@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, FastAPI
 
-from app import health
+from app.routes import health, messages
 
 API_PREFIX = "/api/v1"
 
@@ -16,5 +16,6 @@ app = FastAPI(
 )
 
 api_router = APIRouter(prefix=API_PREFIX)
+api_router.include_router(messages.router)
 api_router.include_router(health.router)
 app.include_router(api_router)
