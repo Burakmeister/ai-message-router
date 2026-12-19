@@ -18,6 +18,6 @@ class Settings(BaseSettings):
     health_timeout_s: float = 3.0
 
 
-@lru_cache # Leniwe wczytanie
+@lru_cache  # Leniwe wczytanie
 def get_settings() -> Settings:
     return Settings()
