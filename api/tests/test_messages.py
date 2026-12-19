@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.departments import Department
 from app.schemas import MessageRequest
+from tests.conftest import Outbox
 
 URL = "/api/v1/messages"
 VALID = {"email": "jan.nowak@example.com", "message": "Nie działa mi komputer"}
@@ -21,6 +22,15 @@ def test_valid_request_returns_routing_result(client: TestClient) -> None:
     assert body["routed_to"] in set(Department)
     assert isinstance(body["fallback_used"], bool)
     assert body["processing_ms"] >= 0
+
+
+def test_valid_request_sends_one_email_with_reply_to(client: TestClient, outbox: Outbox) -> None:
+    response = client.post(URL, json=VALID)
+
+    assert response.json()["routed_to"] == "help-desk@example.com"
+    assert len(outbox.emails) == 1
+    assert outbox.emails[0]["To"] == "help-desk@example.com"
+    assert outbox.emails[0]["Reply-To"] == VALID["email"]
 
 
 @pytest.mark.parametrize(
