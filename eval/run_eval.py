@@ -2,7 +2,8 @@
 
 Wymaga działającego środowiska (docker compose up -d). Korzysta tylko z biblioteki standardowej.
 
-    python eval/run_eval.py --model qwen2.5:3b
+    python eval/run_eval.py --model qwen2.5:7b
+    python eval/run_eval.py --model qwen2.5:7b --label qwen2.5-7b-P1 --split dev
 
 Wynik: eval/results/<model>.jsonl, jedna linia na zgłoszenie. Przerwany pomiar można wznowić
 tym samym poleceniem: zgłoszenia zapisane wcześniej są pomijane.
@@ -100,9 +101,12 @@ def run_case(case: dict[str, Any], api_url: str, mailpit_url: str) -> dict[str, 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", required=True, help="nazwa modelu, np. qwen2.5:3b")
+    parser.add_argument("--model", required=True, help="nazwa modelu, np. qwen2.5:7b")
     parser.add_argument("--label", help="nazwa pliku wyników (domyślnie z nazwy modelu)")
     parser.add_argument("--limit", type=int, help="tylko pierwsze N zgłoszeń (próba skryptu)")
+    parser.add_argument(
+        "--split", choices=["dev", "test"], help="tylko część robocza (dev) albo kontrolna (test)"
+    )
     parser.add_argument("--api-url", default="http://localhost:8000")
     parser.add_argument("--mailpit-url", default="http://localhost:8025")
     args = parser.parse_args()
@@ -112,6 +116,8 @@ def main() -> None:
         json.loads(line)
         for line in (EVAL_DIR / "dataset.jsonl").read_text(encoding="utf-8").splitlines()
     ]
+    if args.split:
+        dataset = [case for case in dataset if case["split"] == args.split]
     if args.limit:
         dataset = dataset[: args.limit]
 

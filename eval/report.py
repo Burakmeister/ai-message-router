@@ -2,7 +2,7 @@
 
     python eval/report.py                    # porównanie modeli na części kontrolnej (test)
     python eval/report.py --split dev        # część robocza
-    python eval/report.py --errors qwen2.5-3b  # lista błędów jednego modelu
+    python eval/report.py --errors qwen2.5-7b  # lista błędów jednego modelu
 
 Zgłoszenie jest trafione, gdy e-mail poszedł do działu oczekiwanego albo dopuszczalnego.
 """
