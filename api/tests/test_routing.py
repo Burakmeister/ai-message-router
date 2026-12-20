@@ -7,7 +7,13 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
-from app.agent.agent import MAX_MODEL_CALLS, RoutingAgent, build_agent, send_email
+from app.agent.agent import (
+    MAX_MODEL_CALLS,
+    RequestContext,
+    RoutingAgent,
+    build_agent,
+    send_email,
+)
 from app.agent.routing import FALLBACK_SUBJECT, route_message
 from app.config import Settings
 from app.departments import Department
@@ -24,6 +30,7 @@ async def route(agent: RoutingAgent, outbox: Outbox, **settings: float) -> Routi
         agent=agent,
         send=outbox.send,
         settings=Settings(**settings),  # type: ignore[arg-type]
+        agent_slots=asyncio.Semaphore(),
     )
 
 
@@ -88,6 +95,7 @@ async def test_two_tool_calls_in_one_answer_send_one_email() -> None:
         agent=fake_agent(AIMessage(content="", tool_calls=calls), DONE),
         send=slow_send,
         settings=Settings(),
+        agent_slots=asyncio.Semaphore(),
     )
 
     assert len(outbox.emails) == 1
@@ -165,6 +173,39 @@ async def test_fallback_when_agent_exceeds_time_limit(outbox: Outbox) -> None:
     assert "czasie" in result.reason
 
 
+async def test_agents_wait_for_a_free_slot_and_time_limit_starts_with_work() -> None:
+    # Trzy zgłoszenia naraz, jedno miejsce: razem trwają dłużej niż limit czasu jednego agenta,
+    # a mimo to żadne nie trafia na other@, bo limit liczy się od rozpoczęcia pracy.
+    running = peak = 0
+
+    class CountingAgent:
+        async def ainvoke(self, _input: object, *, context: RequestContext) -> None:
+            nonlocal running, peak
+            running += 1
+            peak = max(peak, running)
+            await asyncio.sleep(0.05)
+            running -= 1
+            context.sent_to = Department.IT
+            context.summary = "Sprawa dla IT."
+
+    slots = asyncio.Semaphore(1)
+    results = await asyncio.gather(
+        *(
+            route_message(
+                MessageRequest(email=SENDER, message=MESSAGE),
+                agent=CountingAgent(),  # type: ignore[arg-type]
+                send=Outbox().send,
+                settings=Settings(agent_timeout_s=0.08),
+                agent_slots=slots,
+            )
+            for _ in range(3)
+        )
+    )
+
+    assert peak == 1
+    assert [r.fallback_used for r in results] == [False, False, False]
+
+
 async def test_smtp_failure_is_not_hidden() -> None:
     async def broken_send(email: EmailMessage) -> None:
         raise ConnectionRefusedError("SMTP nie działa")
@@ -175,4 +216,5 @@ async def test_smtp_failure_is_not_hidden() -> None:
             agent=fake_agent(tool_call("kadry@example.com"), DONE),
             send=broken_send,
             settings=Settings(),
+            agent_slots=asyncio.Semaphore(),
         )
