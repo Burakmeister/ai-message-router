@@ -25,9 +25,11 @@ async def route_message(
     agent: RoutingAgent,
     send: EmailSender,
     settings: Settings,
+    agent_slots: asyncio.Semaphore,
 ) -> RoutingResult:
     """Przekazuje zgłoszenie do działu. Gdy agent zawiedzie, wysyła je na other@.
 
+    `agent_slots` ogranicza liczbę agentów pracujących naraz; zgłoszenie czeka na wolne miejsce.
     Błąd serwera poczty nie jest tu łapany: bez SMTP niczego nie da się dostarczyć.
     """
     started = time.perf_counter()
@@ -39,7 +41,8 @@ async def route_message(
         send=send,
     )
 
-    failure = await _run_agent(agent, context, timeout_s=settings.agent_timeout_s)
+    async with agent_slots:  # limit czasu w _run_agent liczy się od wejścia tutaj
+        failure = await _run_agent(agent, context, timeout_s=settings.agent_timeout_s)
 
     fallback_used = context.sent_to is None
     if fallback_used:

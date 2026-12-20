@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     llm_timeout_s: float = 120.0
     # Łączny limit czasu pracy agenta nad jednym zgłoszeniem. Po nim wysyłka idzie na other@.
     agent_timeout_s: float = 60.0
+    # Ilu agentów pracuje naraz. Pozostałe zgłoszenia czekają na swoją kolej, a limit czasu
+    # agenta liczy się dopiero od rozpoczęcia pracy, więc w szczycie nie kończą na other@.
+    max_concurrent_agents: int = 1
 
     smtp_host: str = "mailpit"
     smtp_port: int = 1025
