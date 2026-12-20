@@ -1,5 +1,7 @@
 # AI Message Router (PoC)
 
+[![CI](https://github.com/Burakmeister/ai-message-router/actions/workflows/ci.yml/badge.svg)](https://github.com/Burakmeister/ai-message-router/actions/workflows/ci.yml)
+
 Mikroserwis, który przyjmuje wiadomość od pracownika, interpretuje ją lokalnym modelem językowym
 i przekazuje e-mailem do właściwego działu. Decyzję podejmuje agent AI: sam wywołuje narzędzie
 `send_email` (tool calling), a wysłana wiadomość ma nagłówek `Reply-To` ustawiony na nadawcę
@@ -216,6 +218,7 @@ Treść zadania podaje adresy bez opisu zakresów, a część z nich się nakła
 ## Struktura repozytorium
 
 ```
+.github/workflows/ci.yml    CI: ruff, mypy, testy bez Dockera, budowanie obrazu API
 docker-compose.yml          cztery usługi: ollama, ollama-init, mailpit, api
 api/
   Dockerfile                obraz API na bazie python:3.12-slim
@@ -308,8 +311,15 @@ modelu albo promptu.
 
 ```bash
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy app tests
 ```
+
+### CI
+
+GitHub Actions przy każdym pushu na `main` i każdym pull requeście uruchamia kontrolę jakości,
+testy bez Dockera oraz budowanie obrazu API. Testów e2e CI nie uruchamia: wymagałyby pobierania
+modelu (ok. 4,7 GB) przy każdym przebiegu, a dwa z nich zależą od decyzji modelu.
 
 ## Pomiar jakości
 

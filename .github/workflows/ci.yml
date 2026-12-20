@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Kontrola jakości i testy bez Dockera i bez modelu (atrapa modelu i skrzynka w pamięci).
+  # Testy e2e wymagają działającego środowiska z modelem, więc nie są tu uruchamiane.
+  checks:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.11.3" # ta sama wersja co w api/Dockerfile
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: api/uv.lock
+
+      # --locked: przerywa, gdy uv.lock nie zgadza się z pyproject.toml.
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy app tests
+      - run: uv run pytest
+
+  # Poprawność plików compose i budowanie obrazu API (bez uruchamiania).
+  docker:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose config --quiet
+      - run: docker compose build api
