@@ -7,10 +7,8 @@ from typing import Annotated
 import aiosmtplib
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 
-from app.agent.agent import RoutingAgent, build_agent
-from app.agent.model import build_chat_model
+from app.agent.agent import EmailSender, RoutingAgent, build_agent, build_chat_model
 from app.agent.routing import route_message
-from app.agent.tools import EmailSender
 from app.config import Settings, get_settings
 from app.mailer import send_via_smtp
 from app.schemas import MessageRequest, RoutingResult

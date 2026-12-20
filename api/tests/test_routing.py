@@ -7,9 +7,8 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
-from app.agent.agent import MAX_MODEL_CALLS, RoutingAgent
+from app.agent.agent import MAX_MODEL_CALLS, RoutingAgent, send_email
 from app.agent.routing import FALLBACK_SUBJECT, route_message
-from app.agent.tools import send_email
 from app.config import Settings
 from app.departments import Department
 from app.schemas import MessageRequest, RoutingResult
