@@ -18,6 +18,7 @@ człowieka, na jakim modelu i jakim kosztem?
 | Zgłoszenia wymagające ręcznego przekazania dalej | **10%**, czyli ok. 1 na 10 |
 | Czas obsługi zgłoszenia na CPU (mediana / 95. percentyl) | **5,4 s / 6,4 s** |
 | Przepustowość na jednym serwerze bez GPU | ok. 650 zgłoszeń na godzinę |
+| 20 zgłoszeń naraz (po poprawce z sekcji 5) | wszystkie trafiają do działów, ostatnie po ok. 2 min |
 | Zgłoszenia zgubione lub wysłane poza listę działów | **0** |
 | Zgłoszenia z więcej niż jednym e-mailem (po poprawce z sekcji 6) | **0** |
 | Licencja modelu | Apache 2.0, użycie komercyjne dozwolone |
@@ -163,6 +164,31 @@ dostaje drugą szansę, tak jak wcześniej.
 **Decyzja:** jedno wywołanie (wdrożone). Trafność z części kontrolnej (sekcja 3) obowiązuje
 bez zmian, bo decyzje są te same. Czasy w podsumowaniu pochodzą z tego pomiaru.
 
+### Wiele zgłoszeń naraz
+
+Pomiary wyżej wysyłały zgłoszenia po kolei. Osobny test wysłał 20 zgłoszeń jednocześnie
+(`eval/load_test.py`, pięć treści powtórzonych cztery razy):
+
+| | Bez limitu agentów | Limit 1 agenta | Limit 2 agentów |
+|---|---|---|---|
+| Nowe e-maile | 20 z 20 | 20 z 20 | 20 z 20 |
+| Na `other@` przez przekroczony czas | **14 z 20** | **0** | **0** |
+| Ostatnia odpowiedź | po 56 s | po 117 s | po 113 s |
+
+Bez limitu wszystkie zgłoszenia od razu konkurowały o model, który na CPU i tak przetwarza je
+mniej więcej po kolei. Limit czasu agenta (60 s) liczył się od przyjęcia zgłoszenia, więc po
+minucie 14 zgłoszeń naraz zostało przekazanych na `other@`. Żadne nie zginęło, ale większość
+wymagałaby ręcznego rozdzielenia.
+
+Poprawka: naraz pracuje najwyżej `MAX_CONCURRENT_AGENTS` agentów (domyślnie 1), pozostałe
+zgłoszenia czekają w kolejce w pamięci, a limit czasu liczy się od rozpoczęcia pracy agenta.
+Każde zgłoszenie trafia do działu wybranego przez model; kosztem jest czas oczekiwania, ok. 6 s
+na każde zgłoszenie przed nim. Limit 2 nie przyspieszył pracy na CPU, dlatego domyślny jest 1.
+
+Kolejka w pamięci nie przetrwa restartu API, a klient czeka na odpowiedź tak długo, jak trwa
+kolejka. Przy stałym ruchu powyżej ok. 650 zgłoszeń na godzinę kolejka rośnie bez końca.
+Rozwiązaniem produkcyjnym jest trwała kolejka z odpowiedzią 202 i GPU (sekcja 8).
+
 ## 6. Bezpieczeństwo
 
 **Niezmienniki gwarantowane przez kod.** Model wybiera tylko dział i pisze temat oraz
@@ -223,7 +249,8 @@ pierwszych wierszy mogą więc obniżyć odsetek zgłoszeń do poprawki z 10% do
 - `qwen2.5:7b` jako model domyślny,
 - agent kończący pracę po wysyłce (jedno wywołanie modelu),
 - blokada gwarantująca jeden e-mail na zgłoszenie (usunięte jedyne naruszenie z pomiarów),
-- prompt bez zmian (P0).
+- prompt bez zmian (P0),
+- kolejka w pamięci z jednym agentem naraz, dzięki której szczyt ruchu nie kończy się na `other@`.
 
 **Wymaga decyzji biznesu:** przypadki z sekcji 7, w pierwszej kolejności adres dla spraw
 biurowych.
@@ -234,8 +261,9 @@ a liczba takich przekazań to najprostsza miara jakości na produkcji.
 
 **Kiedy rozważyć więcej:**
 
-- **GPU:** gdy ruch przekroczy kilkaset zgłoszeń na godzinę albo zgłoszenia przychodzą
-  falami; na CPU model obsługuje je po kolei, więc czasy się sumują (nie mierzone);
+- **trwała kolejka i GPU:** gdy ruch przekroczy kilkaset zgłoszeń na godzinę albo zgłoszenia
+  przychodzą falami; na CPU model obsługuje je po kolei, więc czas oczekiwania rośnie o ok. 6 s
+  na każde zgłoszenie w kolejce (sekcja 5);
 - **większy lub polski model (np. Bielik):** gdy po decyzjach z sekcji 7 odsetek poprawek nadal
   będzie zbyt wysoki;
 - **obrona przed manipulacją w kodzie:** np. usuwanie adresów e-mail i nazw działów z treści,
@@ -252,7 +280,8 @@ a liczba takich przekazań to najprostsza miara jakości na produkcji.
 - **Jeden przebieg na wariant.** Przy temperaturze 0 decyzje są powtarzalne, ale różnice
   1–2 zgłoszeń przy 60 traktujemy jako szum.
 - **Kroki 2 i 3 mierzono na części roboczej (60 zgłoszeń),** krok 1 na części kontrolnej.
-- **Nie mierzono obciążenia równoległego** ani jakości tematu i streszczenia pisanych przez model.
+- **Obciążenie zmierzono jednym testem** (20 zgłoszeń naraz). Nie mierzono jakości tematu
+  i streszczenia pisanych przez model.
 
 Odtworzenie pomiarów (działające środowisko, `docker compose up -d`):
 
@@ -268,6 +297,9 @@ python eval/run_eval.py --model qwen2.5:7b --label qwen2.5-7b-P1 --split dev
 # tabele z sekcji 3
 python eval/report.py --split test
 python eval/report.py --split test --errors qwen2.5-7b
+
+# test szczytu ruchu z sekcji 5
+python eval/load_test.py
 ```
 
 Pliki wyników: `qwen2.5-7b.jsonl`, `qwen2.5-3b.jsonl`, `llama3.2-3b.jsonl` (krok 1, cały zbiór),
