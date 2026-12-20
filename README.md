@@ -142,7 +142,7 @@ Agent powstaje raz, przy pierwszym zgłoszeniu, przez `create_agent` z LangChain
 (`api/app/agent/agent.py`). Składa się z modelu (`ChatOllama`, temperatura 0), promptu
 systemowego, jednego narzędzia i ogranicznika liczby wywołań modelu (najwyżej 3 na zgłoszenie).
 
-Narzędzie `send_email` (`api/app/agent/tools.py`) ma dwa rodzaje danych wejściowych:
+Narzędzie `send_email` (`api/app/agent/agent.py`) ma dwa rodzaje danych wejściowych:
 
 | Dane | Skąd pochodzą | Kto je ustala |
 |---|---|---|
@@ -178,7 +178,7 @@ i zwraca `fallback_used: true`, gdy:
 ## Zasady przypisywania do działów
 
 Treść zadania podaje adresy bez opisu zakresów, a część z nich się nakłada. Przyjęty podział
-(pełna treść promptu: `api/app/agent/policy.py`):
+(pełna treść promptu: `api/app/agent/system_prompt.md`):
 
 | Adres | Zakres |
 |---|---|
@@ -227,11 +227,9 @@ api/
       messages.py           POST /api/v1/messages
       health.py             GET /api/v1/health/live i /ready
     agent/
-      agent.py              create_agent: model, narzędzie, limit wywołań
-      model.py              połączenie z Ollamą
-      policy.py             prompt systemowy
-      tools.py              narzędzie send_email i kontekst zgłoszenia
+      agent.py              model, narzędzie send_email, kontekst zgłoszenia, create_agent
       routing.py            obsługa zgłoszenia: agent, zabezpieczenie, log
+      system_prompt.md      prompt systemowy (zwykły tekst)
   tests/                    testy jednostkowe (bez Dockera i modelu)
 scripts/
   send_examples.py          przykładowe zgłoszenia do ręcznego sprawdzenia

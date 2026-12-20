@@ -8,9 +8,7 @@ import uuid
 
 from langchain_core.messages import HumanMessage
 
-from app.agent.agent import RoutingAgent
-from app.agent.policy import format_user_message
-from app.agent.tools import EmailSender, RequestContext
+from app.agent.agent import EmailSender, RequestContext, RoutingAgent, format_user_message
 from app.config import Settings
 from app.departments import Department
 from app.mailer import build_email
