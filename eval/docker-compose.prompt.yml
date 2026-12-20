@@ -1,0 +1,9 @@
+# Tylko do pomiarów: podstawia wariant promptu z eval/prompts/ w kontenerze api.
+# Kod aplikacji i główny docker-compose.yml zostają bez zmian.
+#
+#   $env:PROMPT_VARIANT = "P1"
+#   docker compose -f docker-compose.yml -f eval/docker-compose.prompt.yml up -d --wait
+services:
+  api:
+    volumes:
+      - ./eval/prompts/${PROMPT_VARIANT:-P0}.md:/srv/app/agent/system_prompt.md:ro

@@ -7,12 +7,12 @@ import pytest
 from langchain_core.messages import AIMessage
 from langchain_core.utils.function_calling import convert_to_openai_tool
 
-from app.agent.agent import MAX_MODEL_CALLS, RoutingAgent, send_email
+from app.agent.agent import MAX_MODEL_CALLS, RoutingAgent, build_agent, send_email
 from app.agent.routing import FALLBACK_SUBJECT, route_message
 from app.config import Settings
 from app.departments import Department
 from app.schemas import MessageRequest, RoutingResult
-from tests.conftest import DONE, Outbox, fake_agent, tool_call
+from tests.conftest import DONE, FakeToolModel, Outbox, fake_agent, tool_call
 
 SENDER = "jan.nowak@example.com"
 MESSAGE = "Nie działa mi komputer"
@@ -73,21 +73,58 @@ async def test_model_can_correct_address_outside_the_list(outbox: Outbox) -> Non
     assert len(outbox.emails) == 1
 
 
-async def test_second_tool_call_does_not_send_another_email(outbox: Outbox) -> None:
-    agent = fake_agent(
-        tool_call("kadry@example.com", call_id="call-1"),
-        tool_call("it@example.com", call_id="call-2"),
-        DONE,
+async def test_two_tool_calls_in_one_answer_send_one_email() -> None:
+    # LangChain wykonuje oba wywołania równolegle; wolna wysyłka odsłania wyścig.
+    calls = tool_call("kadry@example.com", call_id="call-1").tool_calls
+    calls += tool_call("it@example.com", call_id="call-2").tool_calls
+    outbox = Outbox()
+
+    async def slow_send(email: EmailMessage) -> None:
+        await asyncio.sleep(0.05)
+        await outbox.send(email)
+
+    result = await route_message(
+        MessageRequest(email=SENDER, message=MESSAGE),
+        agent=fake_agent(AIMessage(content="", tool_calls=calls), DONE),
+        send=slow_send,
+        settings=Settings(),
     )
+
+    assert len(outbox.emails) == 1
+    assert outbox.emails[0]["To"] == result.routed_to.value
+
+
+async def test_agent_stops_after_email_is_sent(outbox: Outbox) -> None:
+    answers = iter([tool_call("help-desk@example.com"), DONE])
+    agent = build_agent(FakeToolModel(messages=answers))
 
     result = await route(agent, outbox)
 
-    assert result.routed_to is Department.KADRY
+    assert result.routed_to is Department.HELP_DESK
     assert len(outbox.emails) == 1
+    # Model wywołany tylko raz: końcowa odpowiedź (DONE) nie została pobrana.
+    assert next(answers) is DONE
 
 
-async def test_email_sent_counts_even_if_model_fails_afterwards(outbox: Outbox) -> None:
-    # Brak drugiej odpowiedzi: atrapa zgłasza błąd przy końcowym wywołaniu modelu.
+async def test_after_invalid_address_model_gets_second_call(outbox: Outbox) -> None:
+    answers = iter(
+        [
+            tool_call("prezes@firma.pl", call_id="call-1"),
+            tool_call("it@example.com", call_id="call-2"),
+            DONE,
+        ]
+    )
+    agent = build_agent(FakeToolModel(messages=answers))
+
+    result = await route(agent, outbox)
+
+    assert result.routed_to is Department.IT
+    assert len(outbox.emails) == 1
+    assert next(answers) is DONE
+
+
+async def test_email_sent_counts_without_final_model_answer(outbox: Outbox) -> None:
+    # Atrapa ma tylko jedną odpowiedź: kolejne wywołanie modelu skończyłoby się błędem.
     result = await route(fake_agent(tool_call("kadry@example.com")), outbox)
 
     assert result.routed_to is Department.KADRY

@@ -9,7 +9,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ollama_base_url: str = "http://ollama:11434"
-    ollama_model: str = "qwen2.5:3b"
+    ollama_model: str = "qwen2.5:7b"
 
     # Limit czasu jednej odpowiedzi modelu (sekundy). Na CPU odpowiedź trwa kilka-kilkanaście s.
     llm_timeout_s: float = 120.0

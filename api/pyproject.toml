@@ -38,3 +38,7 @@ plugins = ["pydantic.mypy"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+# Testy e2e wymagają działającego środowiska, więc domyślnie są pomijane.
+# Uruchamianie: uv run pytest -m e2e
+addopts = "-m 'not e2e'"
+markers = ["e2e: testy na działającym środowisku Docker (API, model, Mailpit)"]
