@@ -20,7 +20,7 @@ services:
         condition: service_healthy
     environment:
       OLLAMA_HOST: http://ollama:11434
-    entrypoint: ["ollama", "run", "qwen2.5:3b", "Odpowiedz jednym slowem: ok"]
+    entrypoint: ["ollama", "run", "${OLLAMA_MODEL:-qwen2.5:3b}", "Odpowiedz jednym slowem: ok"]
 
   # Przechwytuje pocztę. Panel WWW: http://localhost:8025
   mailpit:
@@ -35,6 +35,7 @@ services:
       ollama-init:
         condition: service_completed_successfully
     environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}  # ten sam model co w ollama-init
       AGENT_DEBUG: ${AGENT_DEBUG:-false}  # true = logi pokazują każdy krok agenta
     ports:
       - "8000:8000"
